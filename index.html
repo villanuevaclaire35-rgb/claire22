@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="tl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Interactive 3D Galaxy - Upright Billboarding Planets</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #020208;
+      background-image: 
+        radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 40px),
+        radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 30px);
+      background-size: 550px 550px, 350px 350px;
+      background-position: 0 0, 40px 60px;
+      height: 100vh;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      color: #fff;
+      user-select: none;
+    }
+
+    
+    #spaceCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    
+    .shooting-stars-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .star {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      height: 2px;
+      background: linear-gradient(-45deg, rgba(95, 145, 255, 1), rgba(255, 255, 255, 0));
+      filter: drop-shadow(0 0 6px rgba(105, 155, 255, 1));
+      animation: tail 3s ease-in-out infinite, shooting 3s ease-in-out infinite;
+      opacity: 0;
+    }
+
+    .star::before, .star::after {
+      content: '';
+      position: absolute;
+      top: calc(50% - 1px);
+      right: 0;
+      height: 2px;
+      background: linear-gradient(-45deg, rgba(0, 0, 255, 0), rgba(95, 145, 255, 1), rgba(0, 0, 255, 0));
+      transform: translateX(50%) rotateZ(45deg);
+      border-radius: 100%;
+      animation: shining 3s ease-in-out infinite;
+    }
+
+    .star::after {
+      transform: translateX(50%) rotateZ(-45deg);
+    }
+
+  
+    .star:nth-child(1) { top: 10%; left: 80%; animation-delay: 0s; }
+    .star:nth-child(2) { top: 25%; left: 90%; animation-delay: 1.8s; }
+    .star:nth-child(3) { top: 5%; left: 60%; animation-delay: 3.5s; }
+    .star:nth-child(4) { top: 40%; left: 85%; animation-delay: 5.2s; }
+    .star:nth-child(5) { top: 15%; left: 70%; animation-delay: 7s; }
+
+    @keyframes tail {
+      0% { width: 0; }
+      30% { width: 100px; }
+      100% { width: 0; }
+    }
+
+    @keyframes shining {
+      0% { width: 0; }
+      50% { width: 30px; }
+      100% { width: 0; }
+    }
+
+    @keyframes shooting {
+      0% { transform: translateX(0) translateY(0) rotate(-45deg); opacity: 1; }
+      100% { transform: translateX(-800px) translateY(800px) rotate(-45deg); opacity: 0; }
+    }
+
+    /* Container */
+    .galaxy-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      perspective: 1000px;
+      cursor: grab;
+      position: relative;
+      z-index: 10;
+    }
+
+    .galaxy-container:active {
+      cursor: grabbing;
+    }
+
+    
+    .solar-system {
+      position: relative;
+      width: 1000px;
+      height: 1000px;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    
+    .sun-holder {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      transform-style: preserve-3d;
+      z-index: 10;
+    }
+
+    .sun {
+      position: absolute;
+      width: 90px;
+      height: 90px;
+      top: -45px;
+      left: -45px;
+      border-radius: 50%;
+      object-fit: cover;
+      box-shadow: 0 0 50px #ffaa00, 0 0 100px #ff5500;
+      border: 1.5px solid rgba(255, 200, 0, 0.5);
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    
+    .orbit {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border: 1px dashed rgba(255, 255, 255, 0.22);
+      border-radius: 50%;
+      transform-style: preserve-3d;
+      transform: translate(-50%, -50%);
+      animation: rotate-orbit linear infinite;
+    }
+
+    
+    .planet-holder {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      transform-style: preserve-3d;
+    }
+
+    
+    .planet-video {
+      border-radius: 50%;
+      object-fit: cover;
+      box-shadow: 0 0 15px rgba(255, 255, 255, 0.6);
+      border: 1.5px solid rgba(255, 255, 255, 0.4);
+      pointer-events: none;
+      display: block;
+      will-change: transform;
+    }
+
+    
+    .planet-label {
+      position: absolute;
+      bottom: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #7de8ff;
+      text-shadow: 0 0 6px #000, 0 0 2px #000;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    
+    .controls-hint {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.7);
+      padding: 8px 18px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 12px;
+      color: #eee;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    
+    .orbit-mercury { width: 140px; height: 140px; animation-duration: 6s; }
+    .orbit-mercury .planet-video { width: 28px; height: 28px; }
+
+    .orbit-venus { width: 210px; height: 210px; animation-duration: 10s; }
+    .orbit-venus .planet-video { width: 34px; height: 34px; }
+
+    .orbit-earth { width: 300px; height: 300px; animation-duration: 14s; }
+    .orbit-earth .planet-video { width: 38px; height: 38px; }
+
+    .orbit-mars { width: 390px; height: 390px; animation-duration: 18s; }
+    .orbit-mars .planet-video { width: 32px; height: 32px; }
+
+    .orbit-jupiter { width: 510px; height: 510px; animation-duration: 26s; }
+    .orbit-jupiter .planet-video { width: 62px; height: 62px; }
+
+    .orbit-saturn { width: 640px; height: 640px; animation-duration: 34s; }
+    .orbit-saturn .planet-video { width: 54px; height: 54px; }
+
+    .orbit-uranus { width: 770px; height: 770px; animation-duration: 42s; }
+    .orbit-uranus .planet-video { width: 44px; height: 44px; }
+
+    .orbit-neptune { width: 890px; height: 890px; animation-duration: 50s; }
+    .orbit-neptune .planet-video { width: 42px; height: 42px; }
+
+    @keyframes rotate-orbit {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden Audio Player (Naka-loop) -->
+  <audio id="bgMusic" src="Planet.mp3" loop autoplay></audio>
+
+  <!-- Background Space Debris -->
+  <canvas id="spaceCanvas"></canvas>
+
+  <!-- Wishing / Shooting Stars Effect -->
+  <div class="shooting-stars-container">
+    <div class="star"></div>
+    <div class="star"></div>
+    <div class="star"></div>
+    <div class="star"></div>
+    <div class="star"></div>
+  </div>
+
+  <div class="controls-hint">🖱️ Click & Drag </div>
+
+  <div class="galaxy-container" id="galaxyContainer">
+    <div class="solar-system" id="solarSystem">
+      
+      <!-- Araw (Sun) -->
+      <div class="sun-holder">
+        <video class="sun billboard" autoplay loop muted playsinline src="Sun.mp4"></video>
+      </div>
+
+      <!-- MERCURY -->
+      <div class="orbit orbit-mercury">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Mercury (2).mp4"></video>
+          <span class="planet-label">Mercury</span>
+        </div>
+      </div>
+
+      <!-- VENUS -->
+      <div class="orbit orbit-venus">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Venus.mp4"></video>
+          <span class="planet-label">Venus</span>
+        </div>
+      </div>
+
+      <!-- EARTH -->
+      <div class="orbit orbit-earth">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Earth (2).mp4"></video>
+          <span class="planet-label">Earth</span>
+        </div>
+      </div>
+
+      <!-- MARS -->
+      <div class="orbit orbit-mars">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Mars (2).mp4"></video>
+          <span class="planet-label">Mars</span>
+        </div>
+      </div>
+
+      <!-- JUPITER -->
+      <div class="orbit orbit-jupiter">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Jupiter (2).mp4"></video>
+          <span class="planet-label">Jupiter</span>
+        </div>
+      </div>
+
+      <!-- SATURN -->
+      <div class="orbit orbit-saturn">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Saturn (2).mp4"></video>
+          <span class="planet-label">Saturn</span>
+        </div>
+      </div>
+
+      <!-- URANUS -->
+      <div class="orbit orbit-uranus">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Uranus (2).mp4"></video>
+          <span class="planet-label">Uranus</span>
+        </div>
+      </div>
+
+      <!-- NEPTUNE -->
+      <div class="orbit orbit-neptune">
+        <div class="planet-holder">
+          <video class="planet-video billboard" autoplay loop muted playsinline src="Neptune (2).mp4"></video>
+          <span class="planet-label">Neptune</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // -------------------------------------------------------------
+    // AUTOMATIC SINGLE SONG MUSIC LOOPING
+    // -------------------------------------------------------------
+    const bgMusic = document.getElementById('bgMusic');
+
+    bgMusic.play().catch(() => {});
+
+    function forceAutoplay() {
+      if (bgMusic.paused) {
+        bgMusic.play().catch(err => console.log("Play failed:", err));
+      }
+      window.removeEventListener('click', forceAutoplay);
+      window.removeEventListener('touchstart', forceAutoplay);
+      window.removeEventListener('mousedown', forceAutoplay);
+    }
+
+    window.addEventListener('click', forceAutoplay);
+    window.addEventListener('touchstart', forceAutoplay);
+    window.addEventListener('mousedown', forceAutoplay);
+
+
+    // -------------------------------------------------------------
+    // FALLING DEBRIS / COSMIC PARTICLES CANVAS
+    // -------------------------------------------------------------
+    const canvas = document.getElementById('spaceCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let particles = [];
+    const particleCount = 70;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    class Particle {
+      constructor() {
+        this.reset();
+      }
+
+      reset() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * -canvas.height;
+        this.size = Math.random() * 2 + 0.5;
+        this.speedY = Math.random() * 0.8 + 0.2;
+        this.speedX = (Math.random() - 0.5) * 0.3;
+        this.opacity = Math.random() * 0.7 + 0.3;
+      }
+
+      update() {
+        this.y += this.speedY;
+        this.x += this.speedX;
+
+        if (this.y > canvas.height) {
+          this.reset();
+        }
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(180, 220, 255, ${this.opacity})`;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = '#88ccff';
+        ctx.fill();
+      }
+    }
+
+    for (let i = 0; i < particleCount; i++) {
+      particles.push(new Particle());
+    }
+
+    function animateDebris() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.update();
+        p.draw();
+      });
+      requestAnimationFrame(animateDebris);
+    }
+    animateDebris();
+
+
+    // -------------------------------------------------------------
+    // 3D INTERACTIVE GALAXY CONTROLS
+    // -------------------------------------------------------------
+    const container = document.getElementById('galaxyContainer');
+    const solarSystem = document.getElementById('solarSystem');
+    const billboards = document.querySelectorAll('.billboard');
+
+    let rotateX = 65;
+    let rotateZ = -15;
+    let scale = 1;
+
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+    let initialPinchDistance = null;
+
+    function updateTransform() {
+      solarSystem.style.transform = `scale(${scale}) rotateX(${rotateX}deg) rotateZ(${rotateZ}deg)`;
+
+      const billboardTransform = `rotateZ(${-rotateZ}deg) rotateX(${-rotateX}deg)`;
+      billboards.forEach(el => {
+        el.style.transform = billboardTransform;
+      });
+    }
+
+    updateTransform();
+
+    /* Mouse Controls */
+    container.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      previousMousePosition = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+
+      const deltaX = e.clientX - previousMousePosition.x;
+      const deltaY = e.clientY - previousMousePosition.y;
+
+      rotateZ += deltaX * 0.4;
+      rotateX -= deltaY * 0.4;
+
+      rotateX = Math.max(10, Math.min(85, rotateX));
+
+      previousMousePosition = { x: e.clientX, y: e.clientY };
+      updateTransform();
+    });
+
+    window.addEventListener('mouseup', () => { isDragging = false; });
+
+    // Zoom
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+      scale *= zoomFactor;
+      scale = Math.max(0.3, Math.min(3, scale));
+      updateTransform();
+    }, { passive: false });
+
+    /* Touch Controls */
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        initialPinchDistance = getPinchDistance(e);
+      }
+    });
+
+    container.addEventListener('touchmove', (e) => {
+      if (isDragging && e.touches.length === 1) {
+        const deltaX = e.touches[0].clientX - previousMousePosition.x;
+        const deltaY = e.touches[0].clientY - previousMousePosition.y;
+
+        rotateZ += deltaX * 0.4;
+        rotateX -= deltaY * 0.4;
+        rotateX = Math.max(10, Math.min(85, rotateX));
+
+        previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        updateTransform();
+      } else if (e.touches.length === 2 && initialPinchDistance) {
+        const currentDistance = getPinchDistance(e);
+        const factor = currentDistance / initialPinchDistance;
+        scale *= factor;
+        scale = Math.max(0.3, Math.min(3, scale));
+        initialPinchDistance = currentDistance;
+        updateTransform();
+      }
+    }, { passive: true });
+
+    container.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) initialPinchDistance = null;
+      if (e.touches.length === 0) isDragging = false;
+    });
+
+    function getPinchDistance(e) {
+      return Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  </script>
+
+</body>
+</html>
